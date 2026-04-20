@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Tibetan Alphabet Learning - Duolingo Style</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
+    <style>
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+        .animate-bounce { animation: bounce 0.5s ease-in-out; }
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fade-in 0.3s ease-out; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes slide-in-bottom {
+            from { transform: translate(-50%, 100%); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+        .slide-in-bottom { animation: slide-in-bottom 0.3s ease-out; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <div id="root"></div>
+
+    <script>
+        // Load Lucide icons after React renders
+        setTimeout(() => {
+            if (window.lucide) lucide.createIcons();
+        }, 100);
+    </script>
+
+    <script>
+        // Full React component as inline script
+        const { useState, useEffect, useCallback } = React;
+
+        // Constants
+        const DAYS = {
+            1: {
+                name: 'Day 1',
+                letter: 'ཨ',
+                sound: 'A',
+                screens: [
+                    { id: 'd1_intro', type: 'intro', title: 'Letter ཨ', content: { letter: 'ཨ', sound: 'A', description: 'The first letter of the Tibetan alphabet. Sounds like "A" as in "father".' } },
+                    { id: 'd1_audio', type: 'audio', title: 'Listen & Choose', content: { correct: 'ཨ', options: ['ཨ', 'ཀ', 'མ', 'ཁ'], sound: 'A' } },
+                    { id: 'd1_visual', type: 'visual', title: 'Find the Letter', content: { target: 'ཨ', grid: ['ཨ', 'ཀ', 'མ', 'ཁ', 'ག', 'ང'] } },
+                    { id: 'd1_completion', type: 'completion', title: 'Letter Mastered!', content: { letter: 'ཨ', message: 'You learned the vowel sound "A"!' } }
+                ]
+            },
+            2: {
+                name: 'Day 2',
+                letter: 'ཀ',
+                sound: 'ka',
+                screens: [
+                    { id: 'd2_intro', type: 'intro', title: 'Letter ཀ', content: { letter: 'ཀ', sound: 'ka', description: 'The letter Ka. Sounds like "ka" as in "kite".' } },
+                    { id: 'd2_audio', type: 'audio', title: 'Listen & Choose', content: { correct: 'ཀ', options: ['ཀ', 'ཨ', 'པ', 'ཐ'], sound: 'ka' } },
+                    { id: 'd2_syllable', type: 'syllable', title: 'Build a Syllable', content: { base: 'ཀ', vowel: 'ོ', result: 'ཀོ', sound: 'ko', description: 'ཀ + ོ = ཀོ (ko)' } },
+                    { id: 'd2_completion', type: 'completion', title: 'Syllable Mastered!', content: { letter: 'ཀ', message: 'You learned "ka" and how to build "ko"!' } }
+                ]
+            }
+        };
+
+        const SCREEN_XP = { intro: 10, audio: 20, visual: 20, syllable: 25, completion: 50 };
+
+        // Helper Components
+        const ChoiceButton = ({ label, onClick, disabled, isCorrect, selected }) => {
+            let bgClass = 'bg-white hover:bg-gray-50 border-gray-200';
+            if (selected && isCorrect === true) bgClass = 'bg-green-100 border-green-500 ring-2 ring-green-300';
+            if (selected && isCorrect === false) bgClass = 'bg-red-100 border-red-500 ring-2 ring-red-300';
+            
+            return React.createElement('button', {
+                onClick,
+                disabled,
+                className: `${bgClass} border-2 rounded-xl p-4 text-3xl font-bold transition-all duration-200 transform hover:scale-105 active:scale-95 disabled:opacity-50 disabled:transform-none shadow-md`
+            }, label);
+        };
+
+        const ProgressBar = ({ current, total }) => {
+            const percentage = (current / total) * 100;
+            return React.createElement('div', { className: 'w-full bg-gray-200 rounded-full h-3 overflow-hidden' },
+                React.createElement('div', {
+                    className: 'bg-gradient-to-r from-green-400 to-green-600 h-3 rounded-full transition-all duration-500 ease-out',
+                    style: { width: `${percentage}%` }
+                })
+            );
+        };
+
+        const CelebrationModal = ({ show, xp, onClose }) => {
+            useEffect(() => {
+                if (show) {
+                    const timer = setTimeout(onClose, 2000);
+                    return () => clearTimeout(timer);
+                }
+            }, [show, onClose]);
+            
+            if (!show) return null;
+            
+            return React.createElement('div', { className: 'fixed inset-0 flex items-center justify-center z-50 bg-black/50 animate-fade-in' },
+                React.createElement('div', { className: 'bg-white rounded-2xl p-6 text-center shadow-2xl animate-bounce' },
+                    React.createElement('div', { className: 'flex justify-center mb-3' },
+                        React.createElement('div', { className: 'relative' },
+                            React.createElement('div', { className: 'w-16 h-16 text-yellow-500 absolute -top-2 -left-2' }, '✨'),
+                            React.createElement('div', { className: 'text-6xl' }, '🏆')
+                        )
+                    ),
+                    React.createElement('h3', { className: 'text-2xl font-bold text-gray-800 mb-2' }, `+${xp} XP!`),
+                    React.createElement('p', { className: 'text-gray-600' }, 'Great job! Keep going!')
+                )
+            );
+        };
+
+        // Main Component
+        const TibetanLearningApp = () => {
+            const [currentDay, setCurrentDay] = useState(1);
+            const [currentScreenIndex, setCurrentScreenIndex] = useState(0);
+            const [userProgress, setUserProgress] = useState({ xp: 0, hearts: 5, streak: 0, collectedLetters: [] });
+            const [answers, setAnswers] = useState([]);
+            const [feedback, setFeedback] = useState({ show: false, correct: false, message: '' });
+            const [showCelebration, setShowCelebration] = useState(false);
+            const [celebrationXP, setCelebrationXP] = useState(0);
+            const [selectedChoice, setSelectedChoice] = useState(null);
+
+            const currentScreens = DAYS[currentDay].screens;
+            const currentScreen = currentScreens[currentScreenIndex];
+            const totalScreens = currentScreens.length;
+
+            useEffect(() => {
+                setCurrentScreenIndex(0);
+                setSelectedChoice(null);
+                setFeedback({ show: false, correct: false, message: '' });
+            }, [currentDay]);
+
+            const addXP = useCallback((amount) => {
+                setUserProgress(prev => ({ ...prev, xp: prev.xp + amount }));
+                setCelebrationXP(amount);
+                setShowCelebration(true);
+            }, []);
+
+            const loseHeart = useCallback(() => {
+                setUserProgress(prev => ({ ...prev, hearts: Math.max(0, prev.hearts - 1) }));
+                if (userProgress.hearts <= 1) {
+                    setFeedback({ show: true, correct: false, message: 'Out of hearts! Restarting day...' });
+                    setTimeout(() => {
+                        setUserProgress(prev => ({ ...prev, hearts: 5 }));
+                        setCurrentScreenIndex(0);
+                        setFeedback({ show: false, correct: false, message: '' });
+                    }, 1500);
+                }
+            }, [userProgress.hearts]);
+
+            const handleAnswer = useCallback((isCorrect, xpEarned, screenId) => {
+                if (feedback.show) return;
+
+                if (isCorrect) {
+                    setFeedback({ show: true, correct: true, message: 'Correct! +' + xpEarned + ' XP' });
+                    addXP(xpEarned);
+                    setAnswers(prev => [...prev, { screenId, correct: true, xpEarned }]);
+                    
+                    if (currentScreen.type === 'completion') {
+                        setUserProgress(prev => ({
+                            ...prev,
+                            collectedLetters: [...new Set([...prev.collectedLetters, DAYS[currentDay].letter])]
+                        }));
+                    }
+                    
+                    setTimeout(() => {
+                        setFeedback({ show: false, correct: false, message: '' });
+                        setSelectedChoice(null);
+                        if (currentScreenIndex + 1 < totalScreens) {
+                            setCurrentScreenIndex(prev => prev + 1);
+                        }
+                    }, 1000);
+                } else {
+                    setFeedback({ show: true, correct: false, message: 'Wrong! -1 heart' });
+                    loseHeart();
+                    setAnswers(prev => [...prev, { screenId, correct: false, xpEarned: 0 }]);
+                    setTimeout(() => {
+                        setFeedback({ show: false, correct: false, message: '' });
+                        setSelectedChoice(null);
+                    }, 1000);
+                }
+            }, [addXP, currentScreen, currentScreenIndex, feedback.show, loseHeart, totalScreens, currentDay]);
+
+            const handleChoiceSelect = (choice) => {
+                if (feedback.show) return;
+                setSelectedChoice(choice);
+                const isCorrect = choice === currentScreen.content.correct;
+                const xp = SCREEN_XP[currentScreen.type];
+                handleAnswer(isCorrect, xp, currentScreen.id);
+            };
+
+            const handleGridSelect = (selected) => {
+                if (feedback.show) return;
+                setSelectedChoice(selected);
+                const isCorrect = selected === currentScreen.content.target;
+                const xp = SCREEN_XP[currentScreen.type];
+                handleAnswer(isCorrect, xp, currentScreen.id);
+            };
+
+            const handleSyllableComplete = () => {
+                if (feedback.show) return;
+                const xp = SCREEN_XP.syllable;
+                handleAnswer(true, xp, currentScreen.id);
+            };
+
+            const navigatePrev = () => {
+                if (currentScreenIndex > 0 && !feedback.show) {
+                    setCurrentScreenIndex(prev => prev - 1);
+                    setSelectedChoice(null);
+                    setFeedback({ show: false, correct: false, message: '' });
+                }
+            };
+
+            const navigateNext = () => {
+                if (currentScreen.type === 'intro' && !feedback.show) {
+                    setCurrentScreenIndex(prev => prev + 1);
+                    addXP(SCREEN_XP.intro);
+                } else if (currentScreen.type === 'completion' && !feedback.show && currentScreenIndex === totalScreens - 1) {
+                    addXP(SCREEN_XP.completion);
+                    setUserProgress(prev => ({ ...prev, streak: prev.streak + 1 }));
+                }
+            };
+
+            const renderScreen = () => {
+                switch (currentScreen.type) {
+                    case 'intro':
+                        return React.createElement('div', { className: 'text-center space-y-8' },
+                            React.createElement('div', { className: 'text-9xl font-bold text-indigo-600 animate-pulse' }, currentScreen.content.letter),
+                            React.createElement('h2', { className: 'text-3xl font-bold text-gray-800' }, currentScreen.title),
+                            React.createElement('p', { className: 'text-gray-600 text-lg' }, currentScreen.content.description),
+                            React.createElement('p', { className: 'text-xl text-gray-500' }, 
+                                'Sound: ', React.createElement('span', { className: 'font-mono bg-gray-100 px-3 py-1 rounded-full' }, currentScreen.content.sound)
+                            ),
+                            React.createElement('button', {
+                                onClick: navigateNext,
+                                className: 'bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl transition-all transform hover:scale-105 shadow-lg'
+                            }, 'Start Learning')
+                        );
+                    case 'audio':
+                        return React.createElement('div', { className: 'space-y-8' },
+                            React.createElement('div', { className: 'text-center' },
+                                React.createElement('button', {
+                                    onClick: () => {
+                                        const utterance = new SpeechSynthesisUtterance(currentScreen.content.sound);
+                                        utterance.lang = 'bo-IN';
+                                        window.speechSynthesis.cancel();
+                                        window.speechSynthesis.speak(utterance);
+                                    },
+                                    className: 'bg-indigo-100 hover:bg-indigo-200 p-5 rounded-full transition-all transform hover:scale-105'
+                                }, React.createElement('span', { className: 'text-3xl' }, '🔊')),
+                                React.createElement('p', { className: 'mt-4 text-gray-700 text-lg' }, 'Click the speaker and select the letter you hear')
+                            ),
+                            React.createElement('div', { className: 'grid grid-cols-2 gap-4' },
+                                currentScreen.content.options.map(opt => 
+                                    React.createElement(ChoiceButton, {
+                                        key: opt,
+                                        label: opt,
+                                        onClick: () => handleChoiceSelect(opt),
+                                        disabled: feedback.show,
+                                        isCorrect: selectedChoice === opt ? (opt === currentScreen.content.correct ? true : false) : null,
+                                        selected: selectedChoice === opt
+                                    })
+                                )
+                            )
+                        );
+                    case 'visual':
+                        return React.createElement('div', { className: 'space-y-8' },
+                            React.createElement('h3', { className: 'text-2xl font-bold text-center text-gray-800' },
+                                'Find: ', React.createElement('span', { className: 'text-indigo-600 text-4xl' }, currentScreen.content.target)
+                            ),
+                            React.createElement('div', { className: 'grid grid-cols-3 gap-4' },
+                                currentScreen.content.grid.map(item => 
+                                    React.createElement('button', {
+                                        key: item,
+                                        onClick: () => handleGridSelect(item),
+                                        disabled: feedback.show,
+                                        className: `bg-white border-2 rounded-xl p-6 text-4xl font-bold transition-all hover:scale-105 hover:shadow-lg ${
+                                            selectedChoice === item
+                                                ? item === currentScreen.content.target
+                                                    ? 'bg-green-100 border-green-500'
+                                                    : 'bg-red-100 border-red-500'
+                                                : 'border-gray-200 hover:border-indigo-300'
+                                        }`
+                                    }, item)
+                                )
+                            )
+                        );
+                    case 'syllable':
+                        return React.createElement('div', { className: 'space-y-8' },
+                            React.createElement('div', { className: 'text-center space-y-4' },
+                                React.createElement('div', { className: 'flex justify-center items-center gap-4 text-6xl font-bold' },
+                                    React.createElement('span', { className: 'bg-gray-100 p-4 rounded-xl' }, currentScreen.content.base),
+                                    React.createElement('span', { className: 'text-3xl' }, '+'),
+                                    React.createElement('span', { className: 'bg-gray-100 p-4 rounded-xl' }, currentScreen.content.vowel),
+                                    React.createElement('span', { className: 'text-3xl' }, '='),
+                                    React.createElement('span', { className: 'bg-green-100 p-4 rounded-xl text-green-700' }, currentScreen.content.result)
+                                ),
+                                React.createElement('p', { className: 'text-xl text-gray-700' }, currentScreen.content.description),
+                                React.createElement('p', { className: 'text-gray-500' }, 'Sound: ', React.createElement('span', { className: 'font-mono' }, currentScreen.content.sound))
+                            ),
+                            React.createElement('button', {
+                                onClick: handleSyllableComplete,
+                                disabled: feedback.show,
+                                className: 'w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 rounded-xl text-xl transition-all transform hover:scale-105'
+                            }, 'I understand! ✓')
+                        );
+                    case 'completion':
+                        return React.createElement('div', { className: 'text-center space-y-6' },
+                            React.createElement('div', { className: 'text-8xl' }, currentScreen.content.letter),
+                            React.createElement('h2', { className: 'text-3xl font-bold text-green-600' }, '🎉 Mastered! 🎉'),
+                            React.createElement('p', { className: 'text-xl text-gray-700' }, currentScreen.content.message),
+                            React.createElement('button', {
+                                onClick: navigateNext,
+                                className: 'bg-gradient-to-r from-purple-500 to-pink-500 text-white font-bold py-3 px-8 rounded-full text-xl transition-all transform hover:scale-105 shadow-lg'
+                            }, 'Continue')
+                        );
+                    default:
+                        return null;
+                }
+            };
+
+            return React.createElement('div', { className: 'min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100' },
+                // Header
+                React.createElement('div', { className: 'bg-green-600 text-white sticky top-0 z-10 shadow-md' },
+                    React.createElement('div', { className: 'container mx-auto px-4 py-3' },
+                        React.createElement('div', { className: 'flex justify-between items-center mb-2' },
+                            React.createElement('div', { className: 'flex gap-4' },
+                                React.createElement('div', { className: 'flex items-center gap-1 bg-green-700 px-3 py-1 rounded-full' },
+                                    React.createElement('span', { className: 'text-yellow-400' }, '🔥'),
+                                    React.createElement('span', { className: 'font-bold' }, userProgress.streak)
+                                ),
+                                React.createElement('div', { className: 'flex items-center gap-1 bg-green-700 px-3 py-1 rounded-full' },
+                                    React.createElement('span', { className: 'text-red-300' }, '❤️'),
+                                    React.createElement('span', { className: 'font-bold' }, userProgress.hearts)
+                                ),
+                                React.createElement('div', { className: 'flex items-center gap-1 bg-green-700 px-3 py-1 rounded-full' },
+                                    React.createElement('span', { className: 'text-yellow-300' }, '⭐'),
+                                    React.createElement('span', { className: 'font-bold' }, userProgress.xp)
+                                )
+                            ),
+                            React.createElement('div', { className: 'flex gap-2 bg-green-700 rounded-full p-1' },
+                                React.createElement('button', {
+                                    onClick: () => setCurrentDay(1),
+                                    className: `px-4 py-1 rounded-full font-bold transition-all ${currentDay === 1 ? 'bg-white text-green-700' : 'text-white'}`
+                                }, 'Day 1'),
+                                React.createElement('button', {
+                                    onClick: () => setCurrentDay(2),
+                                    className: `px-4 py-1 rounded-full font-bold transition-all ${currentDay === 2 ? 'bg-white text-green-700' : 'text-white'}`
+                                }, 'Day 2')
+                            )
+                        ),
+                        React.createElement(ProgressBar, { current: currentScreenIndex + 1, total: totalScreens }),
+                        React.createElement('div', { className: 'flex justify-between text-xs mt-1 opacity-80' },
+                            React.createElement('span', null, currentScreen.title || `Step ${currentScreenIndex + 1}`),
+                            React.createElement('span', null, `${currentScreenIndex + 1}/${totalScreens}`)
+                        )
+                    )
+                ),
+                // Main Content
+                React.createElement('div', { className: 'container mx-auto px-4 py-8 max-w-md' },
+                    React.createElement('div', { className: 'bg-white rounded-2xl shadow-xl p-6 min-h-[500px] transition-all duration-300' },
+                        renderScreen()
+                    ),
+                    React.createElement('div', { className: 'flex justify-between mt-6 gap-4' },
+                        React.createElement('button', {
+                            onClick: navigatePrev,
+                            disabled: currentScreenIndex === 0 || feedback.show,
+                            className: 'flex items-center gap-2 px-4 py-2 bg-gray-200 rounded-full disabled:opacity-50 hover:bg-gray-300 transition-all'
+                        }, '← Back'),
+                        (currentScreen.type !== 'intro' && currentScreen.type !== 'completion' && currentScreen.type !== 'syllable') &&
+                            React.createElement('button', {
+                                disabled: true,
+                                className: 'flex items-center gap-2 px-4 py-2 bg-gray-200 rounded-full opacity-50'
+                            }, 'Next →')
+                    ),
+                    feedback.show && React.createElement('div', {
+                        className: `fixed bottom-8 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-full text-white font-bold shadow-lg slide-in-bottom ${feedback.correct ? 'bg-green-500' : 'bg-red-500'}`
+                    }, feedback.correct ? '✓ ' : '✗ ', feedback.message),
+                    React.createElement(CelebrationModal, { show: showCelebration, xp: celebrationXP, onClose: () => setShowCelebration(false) })
+                ),
+                // Footer
+                React.createElement('div', { className: 'fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-sm border-t border-gray-200 p-2' },
+                    React.createElement('div', { className: 'container mx-auto max-w-md flex justify-center gap-3' },
+                        userProgress.collectedLetters.length > 0 
+                            ? userProgress.collectedLetters.map(letter => 
+                                React.createElement('div', { key: letter, className: 'bg-indigo-100 rounded-full w-10 h-10 flex items-center justify-center text-xl font-bold text-indigo-700' }, letter)
+                              )
+                            : React.createElement('p', { className: 'text-xs text-gray-400' }, 'Complete lessons to collect letters!')
+                    )
+                )
+            );
+        };
+
+        ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(TibetanLearningApp));
+    </script>
+</body>
+</html>
